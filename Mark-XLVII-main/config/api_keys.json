@@ -1,0 +1,11 @@
+{
+  "gemini_api_key": "AIzaSyDHwNGBYjrFZTty8PJ3d2zumVQpUl_y3As",
+  "os_system": "windows",
+  "llm_provider": "openai",
+  "llm_url": "http://100.117.165.109:1234",
+  "llm_model": "meta-llama-3.1-8b-instruct",
+  "stt_engine": "whisper",
+  "tts_engine": "edgetts",
+  "tts_voice": "en-US-GuyNeural",
+  "tts_speed": "1.0"
+}
