@@ -5,9 +5,23 @@
       "updated": "2026-07-04"
     }
   },
-  "preferences": {},
+  "preferences": {
+    "futbollibre_url": {
+      "value": "futbol-libres.su",
+      "updated": "2026-07-04"
+    },
+    "file_search_app": {
+      "value": "everything 1.5a",
+      "updated": "2026-07-05"
+    }
+  },
   "projects": {},
   "relationships": {},
   "wishes": {},
-  "notes": {}
+  "notes": {
+    "navigate_opencod_projects": {
+      "value": "Navigated projects in Visual Studio Code by identifying and clicking colored square icons with letters, avoiding the hamburger menu.",
+      "updated": "2026-07-05"
+    }
+  }
 }

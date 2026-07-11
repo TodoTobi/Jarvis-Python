@@ -311,43 +311,55 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         print("[ComputerControl] ⚠️ No API key for screen_find")
         return None
 
-    try:
-        from google import genai
-        from google.genai import types as gtypes
+    import time as _time
 
-        _require_pyautogui()
-        w, h  = pyautogui.size()
-        img   = pyautogui.screenshot()
-        buf   = io.BytesIO()
-        img.save(buf, format="PNG")
-        image_bytes = buf.getvalue()
+    _require_pyautogui()
+    w, h  = pyautogui.size()
+    img   = pyautogui.screenshot()
+    buf   = io.BytesIO()
+    img.save(buf, format="PNG")
+    image_bytes = buf.getvalue()
 
-        client = genai.Client(api_key=api_key)
-        prompt = (
-            f"This is a screenshot of a {w}×{h} pixel screen. "
-            f"Locate the UI element described as: '{description}'. "
-            f"Reply with ONLY the center coordinates as: x,y "
-            f"If the element is not visible, reply: NOT_FOUND"
-        )
+    from google import genai
+    from google.genai import types as gtypes
 
-        response = client.models.generate_content(
-            model="gemini-2.5-flash-lite",
-            contents=[
-                gtypes.Part.from_bytes(data=image_bytes, mime_type="image/png"),
-                prompt,
-            ],
-        )
+    client = genai.Client(api_key=api_key)
+    prompt = (
+        f"This is a screenshot of a {w}×{h} pixel screen. "
+        f"Locate the UI element described as: '{description}'. "
+        f"Reply with ONLY the center coordinates as: x,y "
+        f"If the element is not visible, reply: NOT_FOUND"
+    )
 
-        text = (response.text or "").strip()
-        if "NOT_FOUND" in text.upper():
-            return None
+    backoff = 2.0
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model="gemini-2.5-flash-lite",
+                contents=[
+                    gtypes.Part.from_bytes(data=image_bytes, mime_type="image/png"),
+                    prompt,
+                ],
+            )
 
-        match = re.search(r"(\d+)\s*,\s*(\d+)", text)
-        if match:
-            return int(match.group(1)), int(match.group(2))
+            text = (response.text or "").strip()
+            if "NOT_FOUND" in text.upper():
+                return None
 
-    except Exception as e:
-        print(f"[ComputerControl] ⚠️ screen_find failed: {e}")
+            match = re.search(r"(\d+)\s*,\s*(\d+)", text)
+            if match:
+                return int(match.group(1)), int(match.group(2))
+
+        except Exception as e:
+            err_str = str(e)
+            is_503 = "503" in err_str or "UNAVAILABLE" in err_str
+            if is_503 and attempt < 2:
+                print(f"[ComputerControl] ⚠️ screen_find 503 (attempt {attempt+1}/3), retrying in {backoff:.0f}s...")
+                _time.sleep(backoff)
+                backoff *= 2
+            else:
+                print(f"[ComputerControl] ⚠️ screen_find failed: {e}")
+                break
 
     return None
 

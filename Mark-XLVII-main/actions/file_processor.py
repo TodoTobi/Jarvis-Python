@@ -193,12 +193,32 @@ def _process_pdf(path: Path, action: str, params: dict, speak=None) -> str:
                 return ""
         return text[:max_chars]
 
-    if action in ("summarize", "extract_text", "translate_hint", "analyze", "reformat"):
+    if action in ("summarize", "extract_text", "translate_hint", "analyze", "reformat", "ocr"):
         text = _extract_pdf_text()
         if not text.strip():
-            return "Could not extract text from PDF (may be scanned/image-based)."
+            # Auto-fallback: use Gemini Vision to read the PDF (handles scanned/image PDFs)
+            try:
+                from google import genai
+                api = _get_api_key()
+                client = genai.Client(api_key=api)
+                pdf_file = client.files.upload(file=path)
+                prompt = (
+                    "Extract ALL text from this PDF document exactly as written, "
+                    "including text inside images and scanned pages. Return only the extracted text."
+                )
+                resp = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=[prompt, pdf_file],
+                )
+                text = (resp.text or "").strip()
+                if text:
+                    client.files.delete(file=pdf_file.name)
+                    print(f"[FileProcessor] OCR fallback extracted {len(text)} chars from {path.name}")
+            except Exception as e:
+                print(f"[FileProcessor] OCR fallback failed: {e}")
+                return "Could not extract text from PDF (text extraction and OCR both failed)."
 
-        if action == "extract_text":
+        if action == "extract_text" or action == "ocr":
             out = _output_path(path, "text", ".txt")
             out.write_text(text, encoding="utf-8")
             return f"Text extracted ({len(text)} chars). Saved: {out.name}"

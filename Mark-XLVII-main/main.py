@@ -35,6 +35,8 @@ from actions.dev_agent         import dev_agent
 from actions.web_search        import web_search as web_search_action
 from actions.computer_control  import computer_control
 from actions.game_updater      import game_updater
+from actions.shell_executor    import shell_executor
+from actions.send_to_opencode  import send_to_opencode
 from actions.system_monitor    import SystemMonitor, get_system_status
 
 
@@ -220,16 +222,18 @@ TOOL_DECLARATIONS = [
     {
         "name": "browser_control",
         "description": (
-            "Controls any web browser. Use for: opening websites, searching the web, "
-            "clicking elements, filling forms, scrolling, screenshots, navigation, any web-based task. "
-            "Always pass the 'browser' parameter when the user specifies a browser (e.g. 'open in Edge', "
-            "'use Firefox', 'open Chrome'). Multiple browsers can run simultaneously."
+            "Controls any web browser with FULL control: navigation, clicking, typing, "
+            "scrolling, form filling, screenshots, tab management. "
+            "ALWAYS use this when the user wants to browse, search, or interact with web pages. "
+            "Set 'browser' parameter when the user specifies one. "
+            "Supported browsers: chrome, edge, firefox, opera, operagx, brave, comet, vivaldi, safari. "
+            "You can open multiple different browsers simultaneously."
         ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
                 "action":      {"type": "STRING", "description": "go_to | search | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all"},
-                "browser":     {"type": "STRING", "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | safari. Omit to use the currently active browser."},
+                "browser":     {"type": "STRING", "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | comet | vivaldi | safari. Omit to use the currently active browser."},
                 "url":         {"type": "STRING", "description": "URL for go_to / new_tab action"},
                 "query":       {"type": "STRING", "description": "Search query for search action"},
                 "engine":      {"type": "STRING", "description": "Search engine: google | bing | duckduckgo | yandex (default: google)"},
@@ -253,7 +257,10 @@ TOOL_DECLARATIONS = [
             "type": "OBJECT",
             "properties": {
                 "action":      {"type": "STRING", "description": "list | create_file | create_folder | delete | move | copy | rename | read | write | find | largest | disk_usage | organize_desktop | info"},
-                "path":        {"type": "STRING", "description": "File/folder path or shortcut: desktop, downloads, documents, home"},
+                "path":        {"type": "STRING", "description": "File/folder path or shortcut: desktop, downloads, documents, home. "
+                               "On Windows use backslashes. For subfolders use shortcut + relative path, "
+                               "e.g. path='documents' to list Documents, then path='documents\\\\Subfolder Name' "
+                               "to enter a subfolder. Quote paths with spaces."},
                 "destination": {"type": "STRING", "description": "Destination path for move/copy"},
                 "new_name":    {"type": "STRING", "description": "New name for rename"},
                 "content":     {"type": "STRING", "description": "Content for create_file/write"},
@@ -313,7 +320,13 @@ TOOL_DECLARATIONS = [
     },
     {
         "name": "computer_control",
-        "description": "Direct computer control: type, click, hotkeys, scroll, move mouse, screenshots, find elements on screen.",
+        "description": (
+            "FULL PC CONTROL — like remote desktop (Parsec/TeamViewer). "
+            "Controls mouse, keyboard, screen. Use for: clicking anywhere on screen, "
+            "typing text, pressing hotkeys, scrolling, moving the cursor, taking screenshots, "
+            "finding elements by image, opening/closing windows, copying/pasting. "
+            "Combine with shell_executor and browser_control for COMPLETE PC control."
+        ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
@@ -390,6 +403,26 @@ TOOL_DECLARATIONS = [
         }
     },
     {
+        "name": "send_to_opencode",
+        "description": (
+            "Sends a message to OpenCode (the AI coding agent). "
+            "ONE call does everything: focuses/opens opencode, types the message, "
+            "and presses enter to send. Use this when the user says 'deriva', "
+            "'pasa a opencode', 'avísale a opencode', or wants to communicate "
+            "with the coding AI. Just set the message parameter."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "message": {
+                    "type": "STRING",
+                    "description": "The message to send to opencode. Include context like project path and what needs to be done."
+                },
+            },
+            "required": ["message"]
+        }
+    },
+    {
     "name": "file_processor",
     "description": (
         "Processes any file that the user has uploaded or dropped onto the interface. "
@@ -455,6 +488,48 @@ TOOL_DECLARATIONS = [
         "required": []
     }
 },
+    {
+        "name": "shell_executor",
+        "description": (
+            "PREFERRED tool for ALL system/PC control tasks. "
+            "Executes shell commands (PowerShell on Windows, bash on Linux/macOS). "
+            "ALWAYS use this FIRST before other tools for: file search, volume control, "
+            "brightness, process management, network diagnostics, wifi toggle, "
+            "installing software, disk usage, or any console/terminal operation. "
+            "Dangerous commands (shutdown, restart, format) require explicit confirmation. "
+            "The command runs with a configurable timeout and returns stdout/stderr.\n"
+            "IMPORTANT: For file search, ALWAYS scope the path (e.g. $home\\Desktop not the whole C:). "
+            "Default timeout is 60 seconds — increase to 120 for large searches."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "command": {
+                    "type": "STRING",
+                    "description": "The shell command to execute. Use PowerShell syntax on Windows. "
+                    "For file search, scope to specific folders like $home\\Desktop, not the whole drive."
+                },
+                "description": {
+                    "type": "STRING",
+                    "description": "Brief description of what the command does (for logging)."
+                },
+                "timeout": {
+                    "type": "INTEGER",
+                    "description": "Max execution time in seconds (default: 60, max: 120). "
+                    "Increase to 120 for large recursive searches."
+                },
+                "workdir": {
+                    "type": "STRING",
+                    "description": "Working directory. Shortcuts: desktop, downloads, documents, home."
+                },
+                "confirmed": {
+                    "type": "BOOLEAN",
+                    "description": "Set true to confirm potentially dangerous operations."
+                },
+            },
+            "required": ["command"]
+        }
+    },
     {
         "name": "save_memory",
         "description": (
@@ -637,6 +712,10 @@ class JarvisLive:
                 r = await loop.run_in_executor(None, lambda: send_message(parameters=args, response=None, player=self.ui, session_memory=None))
                 result = r or f"Message sent to {args.get('receiver')}."
 
+            elif name == "shell_executor":
+                r = await loop.run_in_executor(None, lambda: shell_executor(parameters=args, player=self.ui))
+                result = r or "Done."
+
             elif name == "reminder":
                 r = await loop.run_in_executor(None, lambda: reminder(parameters=args, response=None, player=self.ui))
                 result = r or "Reminder set."
@@ -713,6 +792,12 @@ class JarvisLive:
                     os._exit(0)
                 threading.Thread(target=_shutdown, daemon=True).start()
 
+            elif name == "send_to_opencode":
+                r = await loop.run_in_executor(
+                    None, lambda: send_to_opencode(parameters=args, player=self.ui)
+                )
+                result = r or "Message sent to opencode."
+
             else:
                 result = f"Unknown tool: {name}"
 
@@ -733,16 +818,18 @@ class JarvisLive:
     async def _send_realtime(self):
         while True:
             msg = await self.out_queue.get()
-            await self.session.send_realtime_input(media=msg)
+            try:
+                await self.session.send_realtime_input(media=msg)
+            except Exception as e:
+                print(f"[JARVIS] Send error: {e}")
+                raise
 
     async def _listen_audio(self):
         print("[JARVIS] Mic started")
         loop = asyncio.get_event_loop()
 
         def callback(indata, frames, time_info, status):
-            with self._speaking_lock:
-                jarvis_speaking = self._is_speaking
-            if not jarvis_speaking and not self.ui.muted and not self._phone_active:
+            if not self.ui.muted and not self._phone_active:
                 data = indata.tobytes()
                 loop.call_soon_threadsafe(
                     self.out_queue.put_nowait,
@@ -1122,7 +1209,7 @@ class JarvisLive:
                         self._briefing_sent = True
                         tg.create_task(self._send_startup_briefing())
 
-            except Exception as e:
+            except BaseException as e:
                 print(f"[JARVIS] Error: {e}")
                 traceback.print_exc()
             finally:
@@ -1137,16 +1224,76 @@ class JarvisLive:
             print("[JARVIS] Reconnecting in 3s...")
             await asyncio.sleep(3)
 
+_AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_AUTOSTART_NAME = "JARVIS MARK XLVII"
+
+def _install_autostart():
+    import winreg
+    script = Path(__file__).resolve()
+    python_exe = sys.executable
+    pythonw = Path(python_exe).parent / "pythonw.exe"
+    if pythonw.exists():
+        python_exe = str(pythonw)
+    cmd = f'"{python_exe}" "{script}" --mini'
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                             _AUTOSTART_KEY, 0, winreg.KEY_SET_VALUE)
+        winreg.SetValueEx(key, _AUTOSTART_NAME, 0, winreg.REG_SZ, cmd)
+        winreg.CloseKey(key)
+        print(f"JARVIS agregado al inicio de Windows.")
+        print(f"Comando: {cmd}")
+        return True
+    except Exception as e:
+        print(f"Error al instalar autostart: {e}")
+        return False
+
+def _remove_autostart():
+    import winreg
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                             _AUTOSTART_KEY, 0, winreg.KEY_SET_VALUE)
+        winreg.DeleteValue(key, _AUTOSTART_NAME)
+        winreg.CloseKey(key)
+        print("JARVIS quitado del inicio de Windows.")
+        return True
+    except FileNotFoundError:
+        print("JARVIS no está en el inicio de Windows.")
+        return False
+    except Exception as e:
+        print(f"Error al quitar autostart: {e}")
+        return False
+
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="J.A.R.V.I.S — MARK XLVII")
+    parser.add_argument("--mini", action="store_true",
+                       help="Start minimized with floating orb overlay")
+    parser.add_argument("--install-autostart", action="store_true",
+                       help="Add JARVIS to Windows startup")
+    parser.add_argument("--remove-autostart", action="store_true",
+                       help="Remove JARVIS from Windows startup")
+    args = parser.parse_args()
+
+    if args.install_autostart:
+        _install_autostart()
+        return
+    if args.remove_autostart:
+        _remove_autostart()
+        return
+
     ui = JarvisUI("face.png")
 
     def runner():
         ui.wait_for_api_key()
+        if args.mini:
+            ui._win._toggle_mini()
         jarvis = JarvisLive(ui)
         try:
             asyncio.run(jarvis.run())
         except KeyboardInterrupt:
             print("\n🔴 Shutting down...")
+        except BaseException:
+            print("\n[SYS] JARVIS encountered an error and is restarting...")
 
     threading.Thread(target=runner, daemon=True).start()
     ui.root.mainloop()

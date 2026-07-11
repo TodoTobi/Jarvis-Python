@@ -28,6 +28,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QWidget, QProgressBar,
 )
 
+from overlay import MiniOverlay
+
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).parent
@@ -1294,6 +1296,33 @@ class MainWindow(QMainWindow):
         sc_mute.activated.connect(self._toggle_mute)
         sc_full = QShortcut(QKeySequence("F11"), self)
         sc_full.activated.connect(self._toggle_fullscreen)
+        sc_mini = QShortcut(QKeySequence("F10"), self)
+        sc_mini.activated.connect(self._toggle_mini)
+
+        self.mini_overlay = MiniOverlay(self)
+        self._state_sig.connect(self.mini_overlay.set_state)
+        self.mini_overlay.restore_requested.connect(self._restore_from_mini)
+
+    def closeEvent(self, event):
+        if self._ready and hasattr(self, 'mini_overlay') and self.mini_overlay:
+            self.hide()
+            self.mini_overlay.show()
+            event.ignore()
+        else:
+            event.accept()
+
+    def _toggle_mini(self):
+        if self.mini_overlay.isVisible():
+            self._restore_from_mini()
+        else:
+            self.hide()
+            self.mini_overlay.show()
+
+    def _restore_from_mini(self):
+        self.mini_overlay.hide()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
@@ -1567,6 +1596,22 @@ class MainWindow(QMainWindow):
         fs_btn.clicked.connect(self._toggle_fullscreen)
         lay.addWidget(fs_btn)
 
+        mini_btn = QPushButton("◉  MINIMIZE  [F10]")
+        mini_btn.setFixedHeight(26)
+        mini_btn.setFont(QFont("Courier New", 7))
+        mini_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        mini_btn.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px;
+            }}
+            QPushButton:hover {{
+                color: {C.PRI}; border: 1px solid {C.BORDER_B};
+            }}
+        """)
+        mini_btn.clicked.connect(self._toggle_mini)
+        lay.addWidget(mini_btn)
+
         return w
 
     def _build_input_row(self) -> QHBoxLayout:
@@ -1712,7 +1757,7 @@ class MainWindow(QMainWindow):
             l.setStyleSheet(f"color: {color}; background: transparent;")
             return l
 
-        lay.addWidget(_fl("[F4] Mute  ·  [F11] Fullscreen"))
+        lay.addWidget(_fl("[F4] Mute  ·  [F10] Mini  ·  [F11] Fullscreen"))
         lay.addStretch()
         lay.addWidget(_fl("FatihMakes Industries  ·  MARK XLVII  ·  CLASSIFIED"))
         lay.addStretch()

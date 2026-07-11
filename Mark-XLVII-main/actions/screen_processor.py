@@ -110,7 +110,7 @@ def _capture_screen() -> tuple[bytes, str]:
     if not _MSS:
         raise RuntimeError("mss is not installed. Run: pip install mss")
 
-    with mss.mss() as sct:
+    with mss.MSS() as sct:
         monitors = sct.monitors          # [0] = all combined, [1..n] = real screens
         target   = monitors[1] if len(monitors) > 1 else monitors[0]
         shot     = sct.grab(target)
@@ -235,6 +235,9 @@ class _VisionSession:
         if not self._loop or not self._out_queue:
             print("[Vision] ⚠️  Session not started — dropping request")
             return
+        if not self._session:
+            print("[Vision] ⚠️  No active session — dropping request")
+            return
         asyncio.run_coroutine_threadsafe(
             self._out_queue.put((image_bytes, mime_type, user_text)),
             self._loop,
@@ -296,13 +299,12 @@ class _VisionSession:
             print(f"[Vision] 🔄 Reconnecting in {backoff:.0f}s...")
             await asyncio.sleep(backoff)
             backoff = min(backoff * 1.5, 30.0)
-            self._ready_evt.set()  
 
     async def _send_loop(self) -> None:
         while True:
             image_bytes, mime_type, user_text = await self._out_queue.get()
             if not self._session:
-                print("[Vision] ⚠️  No session — dropping image")
+                print("[Vision] ⚠️  No session — dropping")
                 continue
             try:
                 b64 = base64.b64encode(image_bytes).decode("ascii")
@@ -318,6 +320,7 @@ class _VisionSession:
                 print(f"[Vision] 📤 Sent {len(image_bytes):,} bytes — '{user_text[:60]}'")
             except Exception as e:
                 print(f"[Vision] ⚠️  Send error: {e}")
+                raise
 
     async def _recv_loop(self) -> None:
         transcript: list[str] = []
@@ -343,9 +346,11 @@ class _VisionSession:
                             print(f"[Vision] 💬 {full}")
                     transcript = []
 
+        except asyncio.CancelledError:
+            pass
         except Exception as e:
             print(f"[Vision] ⚠️  Recv error: {e}")
-            raise  
+            raise
 
     async def _play_loop(self) -> None:
         stream = sd.RawOutputStream(
@@ -359,6 +364,8 @@ class _VisionSession:
             while True:
                 chunk = await self._audio_in.get()
                 await asyncio.to_thread(stream.write, chunk)
+        except asyncio.CancelledError:
+            pass
         except Exception as e:
             print(f"[Vision] ❌ Play error: {e}")
             raise
